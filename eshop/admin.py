@@ -12,6 +12,7 @@ from .ceny import kc
 from .db import db, nast, ted, uloz_nast, zapis_audit
 from .fotky import SpatnaFotka, uloz_produktovou, uloz_vzornik
 from .katalog import KATEGORIE, RADY, publikovat
+from . import sklad
 from .pomocne import csrf_token, ip, over_csrf, prekroceno, prihlasen, prihlaseny, zapis_pokus
 from .web import STAVY, souhrn_objednavky_html
 
@@ -240,11 +241,22 @@ def objednavka(cislo):
         if stav not in STAVY:
             abort(400)
         poznamka = request.form.get("interni_poznamka", "")[:4000]
-        db().execute("UPDATE objednavka SET stav = ?, interni_poznamka = ?, upraveno = ? WHERE id = ?",
-                     (stav, poznamka, ted(), o["id"]))
-        zapis_audit(_kdo(), f"objednávka {cislo}", f"stav {o['stav']} → {stav}" if stav != o["stav"] else "poznámka")
+        polozky, zmena_skladu = json.loads(o["polozky"]), ""
+        if stav == "zrusena" and o["stav"] != "zrusena":
+            n = sklad.vrat(db(), polozky)
+            zmena_skladu = f", vráceno na sklad {n} ks" if n else ""
+        elif o["stav"] == "zrusena" and stav != "zrusena":
+            sklad.odeber(db(), polozky)
+            n = sum(sum(p["ze_skladu"].values()) for p in polozky)
+            zmena_skladu = f", znovu vzato ze skladu {n} ks" if n else ""
+        db().execute("UPDATE objednavka SET stav = ?, interni_poznamka = ?, polozky = ?, upraveno = ? WHERE id = ?",
+                     (stav, poznamka, json.dumps(polozky, ensure_ascii=False), ted(), o["id"]))
+        zapis_audit(_kdo(), f"objednávka {cislo}",
+                    (f"stav {o['stav']} → {stav}" if stav != o["stav"] else "poznámka") + zmena_skladu)
         db().commit()
-        flash("Uloženo.", "ok")
+        if zmena_skladu:
+            publikovat()
+        flash("Uloženo." + (f" Sklad: {zmena_skladu[2:]}." if zmena_skladu else ""), "ok")
         return redirect(url_for("admin.objednavka", cislo=cislo))
     return render_template("admin/objednavka.html", o=o, z=json.loads(o["zakaznik"]),
                            souhrn=souhrn_objednavky_html(o))
@@ -362,7 +374,10 @@ def produkt(pid):
         except ValueError as e:
             chyba = str(e)
     varianty = db().execute("SELECT * FROM varianta WHERE produkt_id = ? ORDER BY poradi, id", (pid,)).fetchall()
-    return render_template("admin/produkt.html", p=p, varianty=varianty,
+    skladem = {r["varianta_id"]: r["ks"] for r in db().execute(
+        "SELECT varianta_id, SUM(MAX(ks, 0)) AS ks FROM sklad s JOIN varianta v ON v.id = s.varianta_id"
+        " WHERE v.produkt_id = ? GROUP BY varianta_id", (pid,))}
+    return render_template("admin/produkt.html", p=p, varianty=varianty, skladem=skladem,
                            f=request.form.to_dict() if chyba else _hodnoty_produktu(p),
                            chyba=chyba, KATEGORIE=KATEGORIE, RADY=RADY, na_kc=_na_kc)
 
@@ -471,7 +486,52 @@ def barva(vid):
         _po_zmene("úprava barvy", f"{v['produkt_nazev']} · {nazev}")
         flash("Uloženo a zveřejněno na webu.", "ok")
         return redirect(url_for("admin.produkt", pid=v["produkt_id"]) + "#barvy")
-    return render_template("admin/barva.html", v=v)
+    return render_template("admin/barva.html", v=v, **_sklad_barvy(v))
+
+
+def _sklad_barvy(v):
+    """Mřížka skladu pro šablonu: řady velikostí s počty."""
+    p = db().execute("SELECT kategorie FROM produkt WHERE id = ?", (v["produkt_id"],)).fetchone()
+    vel = [x for x in sklad.nabidka(db(), v["produkt_id"], p["kategorie"]) if x != sklad.NADMER]
+    stav = sklad.stav(db(), v["id"])
+    rady = [(nadpis, [(x, x[:2], stav.get(x)) for x in vel if x[2:] == pripona]) for pripona, nadpis in sklad.RADY]
+    return {"sklad_rady": [r for r in rady if r[1]], "sklad_celkem": sum(max(n, 0) for n in stav.values()),
+            "sklad_karty": bool(stav)}
+
+
+@bp.post("/barvy/<int:vid>/sklad")
+@prihlasen()
+def barva_sklad(vid):
+    v = db().execute("SELECT v.*, p.nazev AS produkt_nazev, p.kategorie FROM varianta v"
+                     " JOIN produkt p ON p.id = v.produkt_id WHERE v.id = ?", (vid,)).fetchone()
+    if v is None:
+        abort(404)
+    stav = sklad.stav(db(), vid)
+    zmeny = []
+    for vel in sklad.nabidka(db(), v["produkt_id"], v["kategorie"]):
+        if vel == sklad.NADMER or f"ks:{vel}" not in request.form:
+            continue
+        hodnota = request.form[f"ks:{vel}"].strip()
+        if hodnota == "" and vel not in stav:
+            continue
+        try:
+            ks = int(hodnota or 0)
+        except ValueError:
+            flash(f"U velikosti {vel} musí být celé číslo.", "chyba")
+            return redirect(url_for("admin.barva", vid=vid) + "#sklad")
+        if not -9999 <= ks <= 99999:
+            flash(f"U velikosti {vel} je nesmyslný počet.", "chyba")
+            return redirect(url_for("admin.barva", vid=vid) + "#sklad")
+        if stav.get(vel) != ks:
+            sklad.nastav(db(), vid, vel, ks)
+            zmeny.append(f"{vel}: {stav.get(vel, '–')} → {ks}")
+    if zmeny:
+        _po_zmene("sklad", f"{v['produkt_nazev']} · {v['nazev']} · " + ", ".join(zmeny))
+        n = len(zmeny)
+        flash(f"Sklad uložen ({n} {'změna' if n == 1 else 'změny' if n < 5 else 'změn'}) a je na webu.", "ok")
+    else:
+        flash("Žádná změna.", "ok")
+    return redirect(url_for("admin.barva", vid=vid) + "#sklad")
 
 
 @bp.post("/barvy/<int:vid>/posun")

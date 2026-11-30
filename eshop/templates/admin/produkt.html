@@ -60,7 +60,7 @@
     </div>
     <div class="info">
       <b>{% if v.vzornik %}<img class="vzornik" src="/{{ v.vzornik }}" alt="">{% endif %}{{ v.nazev }}</b>
-      <span class="napoveda">{% if v.strih %}střih {{ v.strih }}{% endif %}{% if not v.viditelna %} · skrytá{% endif %}</span>
+      <span class="napoveda">{% if v.strih %}střih {{ v.strih }}{% endif %}{% if not v.viditelna %} · skrytá{% endif %}{% if v.id in skladem %} · <a href="{{ url_for('admin.barva', vid=v.id) }}#sklad">skladem {{ skladem[v.id] }} ks</a>{% endif %}</span>
     </div>
     <div class="akce">
       <a class="tl" href="{{ url_for('admin.barva', vid=v.id) }}">Upravit</a>

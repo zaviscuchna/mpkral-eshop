@@ -32,6 +32,27 @@
     }
     vykresliPocty();
   }
+  /* velikosti: "52", "52 zkr.", "52 prodl.", "nadměr" — řadit běžné, zkrácené, prodloužené, nadměr */
+  function poradiVel(v) {
+    if (v === "nadměr") return 9000;
+    var n = parseInt(v, 10) || 0;
+    return (/zkr\./.test(v) ? 1000 : /prodl\./.test(v) ? 2000 : 0) + n;
+  }
+  function seradVel(o) {
+    return Object.keys(o).sort(function (a, b) { return poradiVel(a) - poradiVel(b); });
+  }
+  function ukazSklad(oblast, sklad) {
+    if (!sklad) return;
+    oblast.querySelectorAll("[data-sklad]").forEach(function (e) {
+      var n = parseInt(sklad[e.dataset.sklad], 10) || 0;
+      e.textContent = n + " ks";
+      e.classList.toggle("je", n > 0);
+    });
+  }
+  function mirySpan(p) {
+    return p.miry ? '<p class="mono" style="color:var(--ocel);margin:6px 0 0">míry: ' + esc(p.miry) + "</p>" : "";
+  }
+
   function kusy(polozka) {
     var n = 0;
     for (var v in polozka.velikosti) n += polozka.velikosti[v];
@@ -145,6 +166,7 @@
         var d = JSON.parse(tl.dataset.varianta);
         karta.querySelectorAll(".vzornik").forEach(function (x) { x.classList.remove("aktivni"); });
         tl.classList.add("aktivni");
+        ukazSklad(karta, d.sklad);
 
         if (predni) {
           predni.src = d.fotky["přední"] || d.fotky["detail"] || predni.src;
@@ -223,6 +245,14 @@
         setTimeout(function () { tl.textContent = puvodni; }, 1600);
         return;
       }
+      var miryPole = blok.querySelector("[data-miry]");
+      var miry = miryPole ? miryPole.value.trim() : "";
+      if (velikosti["nadměr"] && miry.length < 5) {
+        tl.textContent = "Napište míry k nadměru";
+        if (miryPole) miryPole.focus();
+        setTimeout(function () { tl.textContent = puvodni; }, 2200);
+        return;
+      }
 
       /* zvolená barva: v kartě i na stránce produktu je to aktivní vzorník */
       var vz = (karta || document).querySelector(karta ? ".vzornik.aktivni" : "#varianty .vzornik.aktivni");
@@ -234,7 +264,7 @@
       var s = nacti();
       s.push({ rada_id: d.rada_id || (karta && karta.dataset.id) || "", varianta_id: d.id || "",
                nazev: nazev, varianta: d.varianta || "", fotka: foto ? foto.getAttribute("src") : "",
-               velikosti: velikosti, logo: false });
+               velikosti: velikosti, logo: false, miry: velikosti["nadměr"] ? miry : "" });
       uloz(s);
 
       tl.textContent = "✓ Přidáno " + kam;
@@ -260,6 +290,7 @@
       var d = JSON.parse(tl.dataset.varianta);
       document.querySelectorAll("#varianty .vzornik").forEach(function (x) { x.classList.remove("aktivni"); });
       tl.classList.add("aktivni");
+      ukazSklad(document.querySelector(".detail-info") || document, d.sklad);
 
       var nadpis = document.getElementById("nazev-produktu");
       if (nadpis) nadpis.innerHTML = esc(d.rada) + ' <span class="varianta-nazev">' + esc(d.varianta) + "</span>";
@@ -430,7 +461,7 @@
       }
       var celkem = 0;
       obsah.innerHTML = s.map(function (p, i) {
-        var vel = Object.keys(p.velikosti).sort(function (a, b) { return a - b; });
+        var vel = seradVel(p.velikosti);
         celkem += kusy(p);
         var rozpis = vel.map(function (v) {
           return '<span class="odznak">' + esc(v) + " × " + (parseInt(p.velikosti[v], 10) || 0) + "</span>";
@@ -439,7 +470,7 @@
           + '<div class="mini"><img src="' + bezpecnaCesta(p.fotka) + '" alt=""></div>'
           + "<div><h3 style=\"margin:0 0 4px;font-size:17px\">" + esc(p.nazev) + "</h3>"
           + '<p class="mono" style="color:var(--ocel);margin:0 0 8px">' + esc(p.varianta || "") + "</p>"
-          + "<div>" + rozpis + "</div>"
+          + "<div>" + rozpis + "</div>" + mirySpan(p)
           + '<p class="mono" style="margin:8px 0 0">celkem ' + kusy(p) + " ks</p></div>"
           + '<button type="button" class="tl tl-obrys" data-odebrat="' + i + '" style="padding:8px 12px">Odebrat</button>'
           + "</article>";
@@ -550,7 +581,7 @@
       if (sekce) sekce.hidden = false;
       if (tlacitka) tlacitka.hidden = false;
       obsah.innerHTML = v.radky.map(function (r, i) {
-        var vel = Object.keys(r.p.velikosti).sort(function (a, b) { return a - b; });
+        var vel = seradVel(r.p.velikosti);
         var rozpis = vel.map(function (x) {
           return '<span class="odznak">' + esc(x) + " × " + (parseInt(r.p.velikosti[x], 10) || 0) + "</span>";
         }).join(" ");
@@ -559,7 +590,7 @@
           + '<div class="mini"><img src="' + bezpecnaCesta(r.p.fotka) + '" alt=""></div>'
           + "<div><h3 style=\"margin:0 0 4px;font-size:17px\">" + esc(r.p.nazev) + "</h3>"
           + '<p class="mono" style="color:var(--ocel);margin:0 0 8px">' + esc(r.p.varianta || "") + "</p>"
-          + "<div>" + rozpis + "</div>"
+          + "<div>" + rozpis + "</div>" + mirySpan(r.p)
           + '<p class="mono" style="margin:8px 0 0">' + r.ks + " ks · " + cena + "</p></div>"
           + '<button type="button" class="tl tl-obrys" data-odebrat="' + i + '" style="padding:8px 12px">Odebrat</button>'
           + "</article>";
@@ -605,7 +636,7 @@
        "dod_jmeno", "dod_ulice", "dod_mesto", "dod_psc"].forEach(function (k) { zakaznik[k] = (f.get(k) || "").trim(); });
       zakaznik.jina_adresa = !!f.get("jina_adresa");
       var telo = {
-        polozky: polozky().map(function (p) { return { rada_id: p.rada_id, varianta_id: p.varianta_id, velikosti: p.velikosti }; }),
+        polozky: polozky().map(function (p) { return { rada_id: p.rada_id, varianta_id: p.varianta_id, velikosti: p.velikosti, miry: p.miry || "" }; }),
         doprava: (vybrana("doprava") || {}).id, platba: (vybrana("platba") || {}).id,
         zakaznik: zakaznik, poznamka: (f.get("poznamka") || "").trim(), souhlas: !!f.get("souhlas"), web: f.get("web") || ""
       };

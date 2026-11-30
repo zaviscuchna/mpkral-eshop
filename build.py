@@ -237,7 +237,7 @@ def varianta_data(rada, var):
         "varianta": var["nazev"],
         "fotky": var["fotky"],
         "strih": var["strih"],
-    }, ensure_ascii=False))
+    } | ({"sklad": var.get("sklad", {})} if rada.get("nabidka") else {}), ensure_ascii=False))
 
 
 def produkt_karta(rada, velka=True):
@@ -290,6 +290,8 @@ def produkt_karta(rada, velka=True):
 
 
 def rozpis_velikosti(rada, kompakt=False):
+    if rada.get("nabidka"):
+        return rozpis_se_skladem(rada, kompakt)
     vel = [46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66]
     if rada["kategorie"] == "Kraťasy":
         vel = vel[:-1]
@@ -306,8 +308,64 @@ def rozpis_velikosti(rada, kompakt=False):
         for v in vel)
     return f"""<div class="vel-mrizka">{bunky}</div>
 <div class="velikosti-seznam">{radky}</div>
-<div class="souhrn-kusu"><span>Celkem <b data-celkem>0</b> ks</span><span>bez DPH</span></div>
+{tlacitko_rozpisu()}"""
+
+
+def tlacitko_rozpisu():
+    return f"""<div class="souhrn-kusu"><span>Celkem <b data-celkem>0</b> ks</span><span>bez DPH</span></div>
 <button type="button" class="tl tl-hlavni tl-plna" data-do-sanonu>Přidat do {"košíku" if OBJEDNAVKY else "šanonu"}</button>"""
+
+
+# velikost je text z eshop/sklad.py: "52", "52 zkr.", "52 prodl.", "nadměr"
+RADY_VELIKOSTI = [("", "Běžné velikosti"), (" zkr.", "Zkrácené"), (" prodl.", "Prodloužené")]
+
+
+def ks_skladem(n):
+    return f'{n} ks' if n else "0 ks"
+
+
+def rozpis_se_skladem(rada, kompakt=False):
+    """Řady velikostí podle skladových karet; pod každou velikostí počet kusů ve zvolené barvě."""
+    sklad = rada["varianty"][0].get("sklad", {})
+    nabidka = rada["nabidka"]
+    bloky_m, bloky_s = [], []
+    for pripona, nadpis in RADY_VELIKOSTI[:1] if kompakt else RADY_VELIKOSTI:
+        vel = [v for v in nabidka if v != "nadměr" and (v[2:] == pripona)]
+        if not vel:
+            continue
+        cislo = lambda v: esc(v[:2])
+        stav = lambda v: (f'<small class="vel-sklad{" je" if sklad.get(v) else ""}" data-sklad="{esc(v)}">'
+                          f'{ks_skladem(sklad.get(v, 0))}</small>')
+        bunky = "".join(
+            f'<label class="vel-bunka"><span>{cislo(v)}</span>'
+            f'<input type="number" min="0" placeholder="0" aria-label="Velikost {esc(v)}" data-ks="{esc(v)}">'
+            f'{stav(v)}</label>' for v in vel)
+        radky = "".join(
+            f'<div class="velikost-radek"><b>{cislo(v)} {stav(v)}</b>'
+            f'<div class="stepper"><button type="button" data-krok="-1" aria-label="Ubrat">−</button>'
+            f'<output data-ks-out="{esc(v)}">0</output>'
+            f'<button type="button" data-krok="1" aria-label="Přidat">+</button></div></div>' for v in vel)
+        titulek = f'<p class="vel-rada">{nadpis}</p>' if not kompakt else ""
+        bloky_m.append(f'{titulek}<div class="vel-mrizka">{bunky}</div>')
+        bloky_s.append(f'{titulek}{radky}')
+    nadmer = ""
+    if "nadměr" in nabidka and not kompakt:
+        nadmer = """<div class="nadmer">
+  <p class="vel-rada">Nadměr na zakázku</p>
+  <div class="nadmer-radek">
+    <label class="vel-bunka"><span>kusů</span><input type="number" min="0" placeholder="0" aria-label="Nadměr, počet kusů" data-ks="nadměr"></label>
+    <label class="nadmer-miry"><span>Vaše míry</span><textarea rows="2" maxlength="600" data-miry placeholder="výška postavy, obvod hrudníku, pasu a sedu, délka nohavic…"></textarea></label>
+  </div>
+</div>"""
+    dalsi = ""
+    if kompakt and any(v[2:] in (" zkr.", " prodl.") or v == "nadměr" for v in nabidka):
+        dalsi = (f'<p class="mono vel-pozn"><a href="produkt-{esc(rada["id"])}.html">Zkrácené, prodloužené '
+                 f'a nadměr</a> najdete na stránce produktu.</p>')
+    pozn = '<p class="mono vel-pozn">Pod velikostí je počet kusů skladem ve zvolené barvě. Co skladem není, ušijeme.</p>'
+    return f"""{pozn}<div class="vel-bloky">{"".join(bloky_m)}</div>
+<div class="velikosti-seznam">{"".join(bloky_s)}</div>
+{nadmer}{dalsi}
+{tlacitko_rozpisu()}"""
 
 
 def kategorie_foto(rady_k):

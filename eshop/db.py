@@ -63,6 +63,14 @@ CREATE TABLE IF NOT EXISTS varianta (
   poradi INTEGER NOT NULL DEFAULT 0,
   UNIQUE(produkt_id, slug)
 );
+CREATE TABLE IF NOT EXISTS sklad (
+  varianta_id INTEGER NOT NULL REFERENCES varianta(id) ON DELETE CASCADE,
+  velikost TEXT NOT NULL,
+  ks INTEGER NOT NULL DEFAULT 0,
+  kod TEXT NOT NULL DEFAULT '',
+  upraveno TEXT,
+  PRIMARY KEY (varianta_id, velikost)
+);
 CREATE TABLE IF NOT EXISTS nastaveni (
   klic TEXT PRIMARY KEY,
   hodnota TEXT NOT NULL

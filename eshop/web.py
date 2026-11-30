@@ -11,7 +11,8 @@ from markupsafe import escape
 from . import posta
 from .ceny import Chyba, kc, spocitej
 from .db import db, nast, ted
-from .katalog import KOREN
+from .katalog import KOREN, publikovat
+from .sklad import NADMER, odeber
 from .platba import qr_svg, spayd
 from .pomocne import ip, prekroceno, zapis_pokus
 
@@ -156,6 +157,7 @@ def objednavka_api():
     con = db()
     con.execute("BEGIN IMMEDIATE")                 # číslo objednávky nesmí dostat dva zákazníci
     cislo, token = _nove_cislo(), secrets.token_urlsafe(18)
+    odeber(con, v["polozky"])                      # co je skladem, si objednávka rovnou vezme
     con.execute(
         "INSERT INTO objednavka (cislo, token, vytvoreno, zakaznik, polozky, doprava, platba, zbozi, bez_dph, dph,"
         " celkem, sazba_dph, na_dotaz, poznamka, souhlas_kdy) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -164,6 +166,10 @@ def objednavka_api():
          v["zbozi"], v["bez_dph"], v["dph"], v["celkem"], v["sazba"], v["na_dotaz"], poznamka, ted()))
     con.commit()
     zapis_pokus("objednavka", ip(), uspech=True)
+    if any(p.get("ze_skladu") for p in v["polozky"]):
+        ok, zprava = publikovat()                  # počty skladem na webu
+        if not ok:
+            current_app.logger.error("publikace po objednávce %s selhala: %s", cislo, zprava)
     posta.nova_objednavka(cislo)
     return jsonify(cislo=cislo, odkaz=url_for("web.objednavka", token=token))
 
@@ -222,9 +228,16 @@ def souhrn_objednavky_html(o, pro_zakaznika=False):
     doprava, platba, z = json.loads(o["doprava"]), json.loads(o["platba"]), json.loads(o["zakaznik"])
     sazba = o["sazba_dph"]
     s_dph = (lambda h: None if h is None else round(h * (100 + sazba) / 100))
+    def vel_text(p, vel, ks):
+        ze = (p.get("ze_skladu") or {}).get(vel, 0)
+        if pro_zakaznika or vel == NADMER:
+            return f"{e(vel)}×{ks}"
+        return f"{e(vel)}×{ks} ({'vše' if ze == ks else ze} ze skladu)" if ze else f"{e(vel)}×{ks} (ušít)"
+
     radky = "".join(
         f"<tr><td><b>{e(p['nazev'])}</b><br><span class='mono'>{e(p['varianta'])} · "
-        + ", ".join(f"{e(vel)}×{ks}" for vel, ks in p["velikosti"].items())
+        + ", ".join(vel_text(p, vel, ks) for vel, ks in p["velikosti"].items())
+        + (f"<br>míry na nadměr: {e(p['miry'])}" if p.get("miry") else "")
         + f"</span></td><td>{p['ks']} ks</td><td>{e(kc(s_dph(p['kus'])))}</td><td>{e(kc(s_dph(p['celkem'])) if p['kus'] is not None else 'na dotaz')}</td></tr>"
         for p in polozky)
     firma = nast("firma", {})

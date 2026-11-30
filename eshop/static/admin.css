@@ -143,3 +143,10 @@ img { max-width: 100%; }
   .dlazdice-polozka { padding: 12px; font-size: 13px; }
   .dlazdice-polozka b { font-size: 26px; }
 }
+
+/* sklad barvy */
+.sklad-rada { margin: 10px 0 6px; font-weight: 600; }
+.sklad-mrizka { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
+.sklad-bunka { display: grid; gap: 4px; text-align: center; font-size: 14px; color: var(--ocel); }
+.sklad-bunka input { width: 100%; text-align: center; padding: 8px 4px; }
+.sklad-bunka.zaporny input { border-color: #b3261e; color: #b3261e; }

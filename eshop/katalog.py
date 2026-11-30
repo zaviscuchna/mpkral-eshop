@@ -15,6 +15,7 @@ from pathlib import Path
 from flask import current_app
 
 from .db import db, nast, uloz_nast, ted
+from . import sklad
 
 KOREN = Path(__file__).resolve().parent.parent      # repo: build.py, css, js, img, data
 KATEGORIE = ["Kombinézy", "Kalhoty", "Laclové kalhoty", "Bundy a blůzy", "Kraťasy", "Pláště", "Soupravy"]
@@ -72,19 +73,23 @@ def produkty(jen_viditelne=False):
     q = "SELECT * FROM produkt" + (" WHERE viditelny = 1" if jen_viditelne else "") + " ORDER BY poradi, nazev"
     out = []
     for p in db().execute(q).fetchall():
+        se_skladem = sklad.ma_sklad(db(), p["id"])
         varianty = []
         for v in db().execute("SELECT * FROM varianta WHERE produkt_id = ? ORDER BY poradi, id", (p["id"],)):
             fotky = {k: v[sl] for k, sl in POHLEDY if v[sl]}
             varianty.append({"id": v["slug"], "db_id": v["id"], "nazev": v["nazev"], "strih": v["strih"],
                              "fotky": fotky, "hlavni": v["foto_predni"] or next(iter(fotky.values()), ""),
-                             "vzornik": v["vzornik"], "viditelna": bool(v["viditelna"])})
+                             "vzornik": v["vzornik"], "viditelna": bool(v["viditelna"])}
+                            | ({"sklad": {k: max(n, 0) for k, n in sklad.stav(db(), v["id"]).items()}}
+                               if se_skladem else {}))
         hladiny = json.loads(p["hladiny"] or "{}")
         out.append({k: p[k] for k in ("id", "nazev", "kategorie", "znacka", "predmet", "material", "gramaz",
                                        "velikosti", "popis", "pouziti", "norma")}
                    | {"cena": p["cena"] / 100 if p["cena"] else None,
                       "hladiny": {k: v / 100 for k, v in hladiny.items() if v},
                       "overeno": bool(p["overeno"]), "viditelny": bool(p["viditelny"]),
-                      "varianty": varianty})
+                      "varianty": varianty}
+                   | ({"nabidka": sklad.nabidka(db(), p["id"], p["kategorie"])} if se_skladem else {}))
     return out
 
 

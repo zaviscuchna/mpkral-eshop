@@ -28,4 +28,21 @@
   <label class="zaskrtavatko"><input type="checkbox" name="viditelna" value="1" {{ 'checked' if v.viditelna }}> Zobrazit tuto barvu na webu</label>
   <button class="tl hlavni">Uložit</button>
 </form>
+
+<h2 id="sklad">Sklad · {{ v.nazev }}</h2>
+<p class="napoveda">Počet kusů skladem po velikostech. Na webu je zákazník vidí pod každou velikostí.
+Když objedná, kusy se odečtou samy; zrušená objednávka je vrátí. Prázdné pole = velikost bez skladové karty.
+{% if sklad_karty %}Celkem skladem <b>{{ sklad_celkem }} ks</b>.{% endif %}</p>
+<form method="post" action="{{ url_for('admin.barva_sklad', vid=v.id) }}" class="formular karta">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% for nadpis, velikosti in sklad_rady %}
+  <p class="sklad-rada">{{ nadpis }}</p>
+  <div class="sklad-mrizka">
+    {% for klic, cislo, ks in velikosti %}
+    <label class="sklad-bunka{{ ' zaporny' if ks is not none and ks < 0 }}">{{ cislo }}<input name="ks:{{ klic }}" value="{{ '' if ks is none else ks }}" inputmode="numeric" pattern="-?[0-9]*" aria-label="Velikost {{ klic }}"></label>
+    {% endfor %}
+  </div>
+  {% endfor %}
+  <button class="tl hlavni">Uložit sklad</button>
+</form>
 {% endblock %}

@@ -401,6 +401,33 @@ a { color: inherit; text-underline-offset: 3px; }
   .velikosti-seznam { display: block; }
 }
 
+/* sklad: řady velikostí a počet kusů pod velikostí */
+.vel-rada {
+  margin: 14px 0 8px; font-family: "IBM Plex Mono", monospace; font-size: 11px;
+  letter-spacing: 0.1em; text-transform: uppercase; color: var(--inkoust);
+}
+.vel-pozn { margin: 0 0 10px; font-size: 11px; color: var(--ocel); }
+.vel-sklad {
+  display: block; text-align: center; font-family: "IBM Plex Mono", monospace;
+  font-size: 10px; color: var(--ocel); opacity: 0.7;
+}
+.vel-sklad.je { color: var(--zelena); opacity: 1; font-weight: 600; }
+.velikost-radek .vel-sklad { display: inline; margin-left: 8px; font-size: 12px; font-weight: 400; }
+.nadmer { margin-bottom: 14px; }
+.nadmer-radek { display: grid; grid-template-columns: 80px 1fr; gap: 10px; align-items: start; }
+.nadmer-miry { display: grid; gap: 4px; }
+.nadmer-miry span {
+  font-family: "IBM Plex Mono", monospace; font-size: 10px; letter-spacing: 0.08em; color: var(--ocel);
+}
+.nadmer-miry textarea {
+  width: 100%; min-height: 40px; padding: 8px; font: inherit; font-size: 14px;
+  border: 1px solid var(--linka); border-radius: 0; background: var(--papir); color: var(--inkoust);
+}
+@media (max-width: 768px) {
+  .vel-bloky { display: none; }
+  .nadmer-radek { grid-template-columns: 1fr; }
+}
+
 .souhrn-kusu {
   display: flex; justify-content: space-between; align-items: center; gap: 12px;
   padding: 12px 0; margin-bottom: 10px;

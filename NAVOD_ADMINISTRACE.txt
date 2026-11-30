@@ -57,7 +57,24 @@ U jedné barvy to jde stejně (tlačítko „Upravit“ u barvy).
 Pořadí na webu měníte šipkami ↑ ↓.
 
 
-5. OBJEDNÁVKY
+5. SKLAD (KOLIK KUSŮ MÁME)
+--------------------------
+„Produkty“ → produkt → u barvy „Upravit“ → dole „Sklad“.
+Jsou tam políčka po velikostech: běžné, zkrácené, prodloužené.
+Přepište počet a dejte „Uložit sklad“. Zákazník na webu vidí
+pod každou velikostí, kolik kusů je skladem.
+
+  - Když někdo objedná přes web, kusy se odečtou samy.
+  - Když objednávku dáte do stavu „Zrušená“, kusy se vrátí.
+  - Prodáte-li něco mimo web (v dílně, po telefonu), odečtěte to tady.
+  - Červené políčko = v mínusu (tak to přišlo z Pohody), opravte podle skutečnosti.
+
+Nadměr se neskladuje: zákazník k němu napíše své míry, uvidíte je
+v objednávce u položky („míry na nadměr“). U objednávky je u každé
+velikosti napsané, kolik kusů je ze skladu a co je potřeba ušít.
+
+
+6. OBJEDNÁVKY
 -------------
 Číslo u „Objednávky“ nahoře ukazuje nové objednávky.
 Klikněte na objednávku, uvidíte, co zákazník chce, kam a jak platí.
@@ -70,12 +87,12 @@ cokoliv — zákazník ji nevidí.
 Platbu převodem poznáte podle variabilního symbolu = číslo objednávky.
 
 
-6. POPTÁVKY
+7. POPTÁVKY
 -----------
 Z formuláře „Napište nám“. Zavolejte nebo napište zákazníkovi
 a označte poptávku jako vyřízenou.
 
 
-7. KDYŽ SI NEVÍTE RADY
+8. KDYŽ SI NEVÍTE RADY
 ----------------------
 Volejte Matyášovi. Nic nemažte „pro jistotu“ — radši schovat (bod 4).

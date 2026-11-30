@@ -3,18 +3,15 @@ z prohlížeče přebírá jen co, v jaké barvě, velikosti a počtu."""
 import json
 
 from .db import db, nast
-from .katalog import VELIKOSTI
+from .sklad import NADMER, nabidka, razeni
 
 MAX_RADKU = 60
 MAX_KUSU = 9999
+MAX_MIRY = 600
 
 
 class Chyba(ValueError):
     """Chyba, kterou je možné ukázat zákazníkovi."""
-
-
-def povolene_velikosti(kategorie):
-    return VELIKOSTI[:-1] if kategorie == "Kraťasy" else VELIKOSTI
 
 
 def cena_kusu(produkt, ks_rady):
@@ -46,7 +43,7 @@ def spocitej(polozky, doprava_id, platba_id):
                                 (produkt["id"], str(p.get("varianta_id", "")))).fetchone()
         if varianta is None:
             raise Chyba(f"Barva u produktu {produkt['nazev']} už není k dispozici. Vyberte ji prosím znovu.")
-        povolene = {str(v) for v in povolene_velikosti(produkt["kategorie"])}
+        povolene = set(nabidka(db(), produkt["id"], produkt["kategorie"]))
         velikosti = {}
         for vel, ks in (p.get("velikosti") or {}).items():
             try:
@@ -59,9 +56,12 @@ def spocitej(polozky, doprava_id, platba_id):
                 velikosti[str(vel)] = ks
         if not velikosti:
             continue
+        miry = " ".join(str(p.get("miry") or "").split())[:MAX_MIRY] if NADMER in velikosti else ""
+        if NADMER in velikosti and len(miry) < 5:
+            raise Chyba(f"U nadměru ({produkt['nazev']}) napište prosím své míry, ať víme, co ušít.")
         ks = sum(velikosti.values())
         ks_rady[produkt["id"]] = ks_rady.get(produkt["id"], 0) + ks
-        radky.append({"produkt": produkt, "varianta": varianta, "velikosti": velikosti, "ks": ks})
+        radky.append({"produkt": produkt, "varianta": varianta, "velikosti": velikosti, "ks": ks, "miry": miry})
     if not radky:
         raise Chyba("Košík je prázdný.")
 
@@ -74,8 +74,10 @@ def spocitej(polozky, doprava_id, platba_id):
         zbozi += celkem
         vystup.append({"rada_id": r["produkt"]["id"], "nazev": r["produkt"]["nazev"],
                        "varianta_id": r["varianta"]["slug"], "varianta": r["varianta"]["nazev"],
-                       "foto": r["varianta"]["foto_predni"], "velikosti": dict(sorted(r["velikosti"].items())),
-                       "ks": r["ks"], "kus": kus, "celkem": celkem})
+                       "varianta_db": r["varianta"]["id"], "foto": r["varianta"]["foto_predni"],
+                       "velikosti": dict(sorted(r["velikosti"].items(), key=lambda x: razeni(x[0]))),
+                       "ks": r["ks"], "kus": kus, "celkem": celkem}
+                      | ({"miry": r["miry"]} if r["miry"] else {}))
 
     doprava = next((d for d in nast("doprava", []) if d["id"] == doprava_id), None)
     if doprava is None:

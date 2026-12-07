@@ -251,6 +251,10 @@ def souhrn_objednavky_html(o, pro_zakaznika=False):
                     f"<dt>Částka</dt><dd>{e(kc(o['celkem']))}</dd></dl>{qr}</div>"
                     + ("<p>U některých položek je cena na dotaz. Než zaplatíte, pošleme vám konečnou částku.</p>"
                        if o["na_dotaz"] else "<p>Výrobu spustíme po připsání platby.</p>"))
+    elif platba.get("id") == "hotove" and o["stav"] not in ("zaplacena", "zrusena"):
+        adresa = firma.get("adresa") or "Kunžak"
+        platebni = (f"<h2 class='nadpis-platby'>Platba při odběru</h2>"
+                    f"<p>Zaplatíte hotově při převzetí v dílně, {e(adresa)}.</p>")
     uvod = (f"<p class='mono stav-objednavky'>Stav: {e(STAVY.get(o['stav'], o['stav']))}</p>"
             f"<h1 class='dekujeme'>Děkujeme, objednávka {e(o['cislo'])} je přijatá.</h1>"
             f"<p>Potvrzení a další postup vám pošleme na {e(z.get('email', ''))}. Tuto stránku si můžete uložit.</p>"
